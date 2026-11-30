@@ -49,12 +49,13 @@ MAX_ACTIVE_UPLOADS = 8
 # maximum-size file through at roughly 56 KB/s.
 UPLOAD_BODY_TIMEOUT_SECONDS = 300
 
-# Files are created readable by their author only, unless the deployment
-# widens it. A file also becomes readable to whoever can see an object it is
-# attached to, but only Phabricator before May 2022 attaches a file embedded
-# through Conduit. Later versions and Phorge record the embed as a reference,
-# which grants nothing, and have no Conduit call to attach.
-DEFAULT_VIEW_POLICY = "no-one"
+# Files are created readable by all logged-in users ("All Users"), unless the
+# deployment narrows it. A narrower policy such as "no-one" leaves a file
+# readable by its author only: a file also becomes readable to whoever can see
+# an object it is attached to, but only Phabricator before May 2022 attaches a
+# file embedded through Conduit. Later versions and Phorge record the embed as
+# a reference, which grants nothing, and have no Conduit call to attach.
+DEFAULT_VIEW_POLICY = "users"
 
 _MAX_NAME_LENGTH = 255
 
@@ -153,11 +154,11 @@ def register_file_upload_tools(
         prepare again for every file. On a 429 run the same command again.
 
         The file is owned by you and created with the `view_policy` in the
-        response. With `no-one` only you can open it at first: Phabricator
-        before May 2022 opens it to a task's readers once it is embedded
-        there, while later versions and Phorge need you to choose "Attach"
-        for it under "Referenced Files" on the task page. Tell the user when
-        that step applies.
+        response. With `users` every logged-in user can open it. With `no-one`
+        only you can open it at first: Phabricator before May 2022 opens it
+        to a task's readers once it is embedded there, while later versions
+        and Phorge need you to choose "Attach" for it under "Referenced
+        Files" on the task page. Tell the user when that step applies.
 
         Args:
             name: File name to store, including the extension (e.g. "screenshot.png")

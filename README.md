@@ -369,7 +369,7 @@ task description or comment:
     "name": "screenshot.png",
     "size": 348211,
     "uri": "https://phabricator.example.com/F123",
-    "view_policy": "no-one"
+    "view_policy": "users"
   },
   "remarkup": "{F123}"
 }
@@ -381,21 +381,23 @@ deployments need the `file` scope.
 
 ### Who can see an uploaded file
 
-Files are created with view policy `no-one`: only the author can open the
-file, instead of every logged-in user as the server-wide `files.default.view`
-usually allows. Anyone who can see an object a file is *attached* to can also
-see the file, and what embedding `{F123}` does depends on the server:
+Files are created with view policy `users` ("All Users"): every logged-in user
+can open the file. A deployment can narrow this with
+`PHABRICATOR_MCP_UPLOAD_VIEW_POLICY`, for example to `no-one`, so that only the
+author can open the file. Anyone who can see an object a file is *attached* to
+can also see the file, and what embedding `{F123}` does depends on the server.
+With `no-one` it works like this:
 
 | Server | Embedding `{F123}` through Conduit | Who sees the file |
 |---|---|---|
 | Phabricator before May 2022 | Attaches the file to the task | The task's readers |
 | Phabricator since May 2022, Phorge | Records a reference only | The author, until the author chooses **Attach** under **Referenced Files** on the task page |
 
-The newer servers have no Conduit call that attaches a file, so there the
-choice is between that manual step and a wider policy for every upload, set
-with `PHABRICATOR_MCP_UPLOAD_VIEW_POLICY`: `users` for all logged-in users, or
-a project PHID for its members. A wider policy shows the file to people who
-cannot see the task it is embedded in.
+The newer servers have no Conduit call that attaches a file, so with `no-one`
+the author must take that manual step. The other values for
+`PHABRICATOR_MCP_UPLOAD_VIEW_POLICY` are `users` (the default) for all
+logged-in users, or a project PHID for its members. A wide policy shows the
+file to people who cannot see the task it is embedded in.
 
 The tool is only registered on the HTTP transports (`http`, `sse`) and only
 when the server knows its public URL:
@@ -404,7 +406,7 @@ when the server knows its public URL:
 |---|---|
 | `PHABRICATOR_MCP_SERVER_URL` (or `--server-url`) | Public base URL of this server. Uploads go to `<server-url>/files/upload`. Without it the tool is not offered. |
 | `PHABRICATOR_MCP_MAX_UPLOAD_MB` | Largest accepted file in MiB (default: `16`). |
-| `PHABRICATOR_MCP_UPLOAD_VIEW_POLICY` | View policy every uploaded file is created with (default: `no-one`). See [Who can see an uploaded file](#who-can-see-an-uploaded-file). |
+| `PHABRICATOR_MCP_UPLOAD_VIEW_POLICY` | View policy every uploaded file is created with (default: `users`). See [Who can see an uploaded file](#who-can-see-an-uploaded-file). |
 
 How the endpoint is protected:
 

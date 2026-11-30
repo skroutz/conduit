@@ -198,13 +198,13 @@ class TestUploadEndpoint:
                 "name": "shot.png",
                 "size": len(PNG),
                 "uri": "https://phabricator.example.com/F42",
-                "view_policy": "no-one",
+                "view_policy": "users",
             },
             "remarkup": "{F42}",
         }
         sent, kwargs = harness.client.file.upload_file.call_args
         assert base64.b64decode(sent[0]) == PNG
-        assert kwargs == {"name": "shot.png", "view_policy": "no-one"}
+        assert kwargs == {"name": "shot.png", "view_policy": "users"}
 
     def test_accepts_put_for_curl_upload_file(self, harness):
         response = harness.upload(harness.token(), method="PUT")
@@ -333,22 +333,22 @@ class TestUploadEndpoint:
 
 
 class TestFileVisibility:
-    def test_files_are_created_readable_by_their_author_only(self, harness):
+    def test_files_are_created_readable_by_all_users(self, harness):
         response = harness.upload(harness.token())
 
-        assert DEFAULT_VIEW_POLICY == "no-one"
-        _, kwargs = harness.client.file.upload_file.call_args
-        assert kwargs["view_policy"] == "no-one"
-        assert response.json()["file"]["view_policy"] == "no-one"
-
-    def test_a_deployment_can_widen_who_sees_uploaded_files(self):
-        harness = _Harness(view_policy="users")
-
-        response = harness.upload(harness.token())
-
+        assert DEFAULT_VIEW_POLICY == "users"
         _, kwargs = harness.client.file.upload_file.call_args
         assert kwargs["view_policy"] == "users"
         assert response.json()["file"]["view_policy"] == "users"
+
+    def test_a_deployment_can_narrow_who_sees_uploaded_files(self):
+        harness = _Harness(view_policy="no-one")
+
+        response = harness.upload(harness.token())
+
+        _, kwargs = harness.client.file.upload_file.call_args
+        assert kwargs["view_policy"] == "no-one"
+        assert response.json()["file"]["view_policy"] == "no-one"
 
     def test_the_file_client_sends_the_policy_to_file_upload(self):
         client = object.__new__(FileClient)
@@ -559,7 +559,7 @@ class TestAppWiring:
 
         assert response.status_code == 200
         assert response.json()["remarkup"] == "{F42}"
-        assert sent["file.upload"]["viewPolicy"] == "no-one"
+        assert sent["file.upload"]["viewPolicy"] == "users"
 
     def test_oauth_mode_serves_the_endpoint_without_a_bearer_token(
         self, tmp_path, monkeypatch
@@ -629,14 +629,14 @@ class TestUploadViewPolicyConfig:
         monkeypatch.setenv("PHABRICATOR_URL", "https://phabricator.example.com/api/")
 
     @pytest.mark.parametrize("value", [None, ""])
-    def test_defaults_to_author_only(self, monkeypatch, value):
+    def test_defaults_to_all_users(self, monkeypatch, value):
         monkeypatch.delenv("PHABRICATOR_MCP_UPLOAD_VIEW_POLICY", raising=False)
         if value is not None:
             monkeypatch.setenv("PHABRICATOR_MCP_UPLOAD_VIEW_POLICY", value)
 
-        assert PhabricatorConfig(require_token=False).upload_view_policy == "no-one"
+        assert PhabricatorConfig(require_token=False).upload_view_policy == "users"
 
     def test_reads_the_policy_from_the_environment(self, monkeypatch):
-        monkeypatch.setenv("PHABRICATOR_MCP_UPLOAD_VIEW_POLICY", "users")
+        monkeypatch.setenv("PHABRICATOR_MCP_UPLOAD_VIEW_POLICY", "no-one")
 
-        assert PhabricatorConfig(require_token=False).upload_view_policy == "users"
+        assert PhabricatorConfig(require_token=False).upload_view_policy == "no-one"
