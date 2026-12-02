@@ -348,8 +348,8 @@ HTTP deployment has no access to the caller's disk, and a model cannot emit a
 real file as a tool argument (a 350 KB image is about 470,000 base64
 characters). Uploads therefore take two steps:
 
-1. `pha_file_prepare_upload(name)` returns an upload URL, a single-use token
-   and a ready-made `curl` command.
+1. `pha_file_prepare_upload(name, view_policy=None)` returns an upload URL, a
+   single-use token and a ready-made `curl` command.
 2. The caller sends the raw file bytes (`POST` or `PUT`) with that command:
 
    ```bash
@@ -396,6 +396,12 @@ So an agent uploads the file, then embeds `{F123}` with `pha_task_add_comment`
 or with the `description` of `pha_task_update`. To embed a file in a new task,
 create the task first and add the file after. The task's readers then see the
 file and nobody else does.
+
+The optional `view_policy` argument of `pha_file_prepare_upload` sets the view
+policy of one file: `users` (all logged-in users) or `no-one` (only the author).
+Without it the server default applies. Every other value, `public` and project
+or custom-policy PHIDs included, is refused. The response shows the policy that
+the file will get.
 
 Where the embed only records a reference, there is no Conduit call that
 attaches a file. The choice is then between the manual step and a wider policy
