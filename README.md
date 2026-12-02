@@ -388,14 +388,20 @@ see the file, and what embedding `{F123}` does depends on the server:
 
 | Server | Embedding `{F123}` through Conduit | Who sees the file |
 |---|---|---|
+| phabricator.skroutz.gr (tested on 02/12/2026) | Attaches the file to the task, when the embed is in a comment or in a description edit (`maniphest.edit`). It does not attach, when the embed is in the description of a new task (`pha_task_create`, which calls `maniphest.createtask`). | The task's readers |
 | Phabricator before May 2022 | Attaches the file to the task | The task's readers |
-| Phabricator since May 2022, Phorge | Records a reference only | The author, until the author chooses **Attach** under **Referenced Files** on the task page |
+| Phabricator since May 2022, Phorge (not tested) | Records a reference only | The author, until the author chooses **Attach** under **Referenced Files** on the task page |
 
-The newer servers have no Conduit call that attaches a file, so there the
-choice is between that manual step and a wider policy for every upload, set
-with `PHABRICATOR_MCP_UPLOAD_VIEW_POLICY`: `users` for all logged-in users, or
-a project PHID for its members. A wider policy shows the file to people who
-cannot see the task it is embedded in.
+So an agent uploads the file, then embeds `{F123}` with `pha_task_add_comment`
+or with the `description` of `pha_task_update`. To embed a file in a new task,
+create the task first and add the file after. The task's readers then see the
+file and nobody else does.
+
+Where the embed only records a reference, there is no Conduit call that
+attaches a file. The choice is then between the manual step and a wider policy
+for every upload, set with `PHABRICATOR_MCP_UPLOAD_VIEW_POLICY`: `users` for
+all logged-in users, or a project PHID for its members. A wider policy shows
+the file to people who cannot see the task it is embedded in.
 
 The tool is only registered on the HTTP transports (`http`, `sse`) and only
 when the server knows its public URL:

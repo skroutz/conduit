@@ -153,11 +153,14 @@ def register_file_upload_tools(
         prepare again for every file. On a 429 run the same command again.
 
         The file is owned by you and created with the `view_policy` in the
-        response. With `no-one` only you can open it at first: Phabricator
-        before May 2022 opens it to a task's readers once it is embedded
-        there, while later versions and Phorge need you to choose "Attach"
-        for it under "Referenced Files" on the task page. Tell the user when
-        that step applies.
+        response. With `no-one` only you can open it at first. To let the
+        readers of a task open it, embed `{F123}` in a task comment
+        (`pha_task_add_comment`) or in a description edit (`pha_task_update`).
+        On phabricator.skroutz.gr this attaches the file to the task. Do not
+        embed it with `pha_task_create`: that does not attach the file, so
+        create the task first. On a server that only records a reference for
+        the embed, tell the user to choose "Attach" for the file under
+        "Referenced Files" on the task page.
 
         Args:
             name: File name to store, including the extension (e.g. "screenshot.png")
