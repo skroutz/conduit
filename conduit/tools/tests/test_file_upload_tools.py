@@ -350,6 +350,55 @@ class TestFileVisibility:
         assert kwargs["view_policy"] == "users"
         assert response.json()["file"]["view_policy"] == "users"
 
+    def test_the_caller_can_choose_the_policy_of_one_file(self, harness):
+        prepared = harness.prepare("a.png", view_policy="users")
+        token = prepared["headers"][UPLOAD_TOKEN_HEADER]
+
+        response = harness.upload(token)
+
+        assert prepared["view_policy"] == "users"
+        _, kwargs = harness.client.file.upload_file.call_args
+        assert kwargs["view_policy"] == "users"
+        assert response.json()["file"]["view_policy"] == "users"
+
+    def test_a_choice_does_not_change_the_default_for_the_next_file(self, harness):
+        harness.upload(
+            harness.prepare("a.png", view_policy="users")["headers"][
+                UPLOAD_TOKEN_HEADER
+            ]
+        )
+
+        prepared = harness.prepare("b.png")
+        harness.upload(prepared["headers"][UPLOAD_TOKEN_HEADER])
+
+        assert prepared["view_policy"] == "no-one"
+        _, kwargs = harness.client.file.upload_file.call_args
+        assert kwargs["view_policy"] == "no-one"
+
+    @pytest.mark.parametrize("policy", ["users", "no-one", " no-one "])
+    def test_accepts_a_policy_a_caller_may_choose(self, harness, policy):
+        assert harness.prepare("a.png", view_policy=policy)["success"] is True
+
+    @pytest.mark.parametrize(
+        "policy",
+        [
+            "public",
+            "admin",
+            "",
+            "PHID-PROJ-abcdefghijklmnopqrst",
+            "PHID-PLCY-abcdefghijklmnopqrst",
+            "PHID-USER-abcdefghijklmnopqrst",
+            "users no-one",
+        ],
+    )
+    def test_rejects_a_policy_a_caller_may_not_choose(self, harness, policy):
+        result = harness.prepare("a.png", view_policy=policy)
+
+        assert result["success"] is False
+        assert "view_policy" in result["error"]
+        assert "headers" not in result
+        harness.client.user.whoami.assert_not_called()
+
     def test_the_file_client_sends_the_policy_to_file_upload(self):
         client = object.__new__(FileClient)
         client._make_request = Mock(return_value="PHID-FILE-1")

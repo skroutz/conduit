@@ -58,6 +58,12 @@ DEFAULT_VIEW_POLICY = "no-one"
 
 _MAX_NAME_LENGTH = 255
 
+# What a caller may ask for: only the two policies that are known to work with
+# file.upload. "public" is not accepted: an agent must not be able to publish a
+# file to the internet. Project and custom-policy PHIDs are not accepted until
+# they are tested against a live server.
+_VIEW_POLICIES = ("users", "no-one")
+
 # Unknown, expired and used tokens share one answer so a caller cannot probe
 # which tokens were ever issued.
 _REJECTED = {
@@ -71,6 +77,7 @@ class _PendingUpload(NamedTuple):
     user_phid: str
     client: PhabricatorClient
     name: str
+    view_policy: str
 
 
 def _sanitize_file_name(name: str) -> str:
@@ -80,6 +87,14 @@ def _sanitize_file_name(name: str) -> str:
     if not base.strip("."):
         raise ValueError("name must be a file name, for example 'screenshot.png'")
     return base[:_MAX_NAME_LENGTH]
+
+
+def _validate_view_policy(value: str) -> str:
+    """Accept only a policy that a caller may choose for an uploaded file."""
+    policy = str(value).strip()
+    if policy not in _VIEW_POLICIES:
+        raise ValueError("view_policy must be 'users' or 'no-one'")
+    return policy
 
 
 def _store_file(
@@ -124,9 +139,11 @@ def register_file_upload_tools(
         get_client_func: Function to get the calling user's Phabricator client
         server_url: Public base URL of this server, as clients reach it
         max_upload_bytes: Largest request body the endpoint accepts
-        view_policy: Phabricator view policy every uploaded file is created with
+        view_policy: Phabricator view policy of an uploaded file, when the
+            caller does not choose one
     """
     upload_url = server_url.rstrip("/") + UPLOAD_PATH
+    default_view_policy = view_policy
 
     # In-process state: a token is only redeemable on the worker that issued
     # it. A multi-worker or multi-replica deployment needs a shared store.
@@ -138,7 +155,7 @@ def register_file_upload_tools(
 
     @mcp.tool()
     @handle_api_errors
-    def pha_file_prepare_upload(name: str) -> dict:
+    def pha_file_prepare_upload(name: str, view_policy: Optional[str] = None) -> dict:
         """
         Prepare the upload of a local file (image, PDF, log, ...) to Phabricator.
 
@@ -164,12 +181,21 @@ def register_file_upload_tools(
 
         Args:
             name: File name to store, including the extension (e.g. "screenshot.png")
+            view_policy: Who can open the file: `users` (all logged-in users)
+                or `no-one` (only you). Leave it out for the server default. Prefer the default and
+                embed the file in a task, so that only the readers of the task
+                can open it. `public` is not accepted.
 
         Returns:
             Upload URL, the header carrying the single-use token, a ready-made
-            curl command, the expiry and the size limit
+            curl command, the expiry, the size limit and the view policy
         """
         safe_name = _sanitize_file_name(name)
+        chosen_policy = (
+            default_view_policy
+            if view_policy is None
+            else _validate_view_policy(view_policy)
+        )
         client = get_client_func()
 
         # Header-token mode accepts any 32-character token, so prove the
@@ -193,7 +219,7 @@ def register_file_upload_tools(
 
         token = secrets.token_urlsafe(32)
         pending[token] = _PendingUpload(
-            now + UPLOAD_TTL_SECONDS, user_phid, client, safe_name
+            now + UPLOAD_TTL_SECONDS, user_phid, client, safe_name, chosen_policy
         )
 
         return {
@@ -208,6 +234,7 @@ def register_file_upload_tools(
             "name": safe_name,
             "expires_in_seconds": UPLOAD_TTL_SECONDS,
             "max_bytes": max_upload_bytes,
+            "view_policy": chosen_policy,
         }
 
     @mcp.custom_route(UPLOAD_PATH, methods=["POST", "PUT"])
@@ -288,7 +315,7 @@ def register_file_upload_tools(
 
         try:
             result = await run_in_threadpool(
-                _store_file, entry.client, entry.name, body, view_policy
+                _store_file, entry.client, entry.name, body, entry.view_policy
             )
         except PhabricatorAPIError as e:
             return JSONResponse({"success": False, "error": str(e)}, status_code=502)
